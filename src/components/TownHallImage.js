@@ -16,7 +16,9 @@ export default function TownHallImage({ level, size = 'md' }) {
   if (!level) return null;
 
   const imageLevel = Math.min(19, Math.max(1, Number(level)));
-  const imageUrl = `https://assets.clashk.ing/buildings/home-village/town_hall/level_${imageLevel}.webp`;
+  const imageUrl = imageLevel === 19
+    ? 'https://assets.clashk.ing/buildings/home-village/town_hall/level_19.webp'
+    : `https://assets.clashk.ing/buildings/home-village/town_hall/level_${imageLevel}.webp`;
   const sizeClasses =
     size === 'xxs'
       ? 'h-4 w-4'

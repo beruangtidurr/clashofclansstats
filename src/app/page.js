@@ -2,7 +2,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { getPlayerData, getPlayerBattleHistory, getPlayerCwlHistory, getCurrentClanWar, getRankedPlayerLeaderboard } from './actions';
 import LeagueBadge from '@/components/LeagueBadge';
@@ -40,7 +40,6 @@ function heroOverallMaxLevel(hero) {
 
 function HomeContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const queryTag = searchParams.get('tag');
 
   const [tag, setTag] = useState('');
@@ -66,6 +65,7 @@ function HomeContent() {
   const [copiedTag, setCopiedTag] = useState(false);
   const searchRequestId = useRef(0);
   const warRequestId = useRef(0);
+  const lastProcessedQueryTag = useRef(null);
 
   const {
     savedPlayers,
@@ -163,15 +163,18 @@ function HomeContent() {
   }, [isPlayerSaved, player]);
 
   useEffect(() => {
-    if (queryTag) {
-      const clean = queryTag.trim();
-      if (clean) {
-        // Wrap in microtask to avoid synchronous cascading render warning
-        queueMicrotask(() => {
-          searchPlayer(clean);
-        });
-      }
+    const clean = queryTag?.trim() || '';
+    if (!clean) {
+      lastProcessedQueryTag.current = null;
+      return;
     }
+    if (lastProcessedQueryTag.current === clean) return;
+    lastProcessedQueryTag.current = clean;
+
+    // Wrap in microtask to avoid synchronous cascading render warning
+    queueMicrotask(() => {
+      if (lastProcessedQueryTag.current === clean) searchPlayer(clean);
+    });
   }, [queryTag, searchPlayer]);
 
   const handleSearch = (e) => {
@@ -180,10 +183,13 @@ function HomeContent() {
   };
 
   const handleClearSearch = () => {
+    lastProcessedQueryTag.current = queryTag?.trim() || null;
     searchRequestId.current += 1;
-    router.replace('/', { scroll: true });
+    warRequestId.current += 1;
     setTag('');
     setPlayer(null);
+    setShowSavedPlayers(true);
+    setLoading(false);
     setPlayerView('profile');
     setActiveTab('battles');
     setError(null);
@@ -197,11 +203,10 @@ function HomeContent() {
     setLeaderboardGroup(null);
     setLeaderboardError(null);
     setLeaderboardLoading(false);
-    warRequestId.current += 1;
     setWar(null);
     setWarError(null);
     setWarLoading(false);
-    setShowSavedPlayers(true);
+    window.history.replaceState(null, '', '/');
   };
 
   const loadLeaderboard = useCallback(async () => {
