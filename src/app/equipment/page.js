@@ -24,6 +24,24 @@ const ORES = [
   { id: 'glowy', name: 'Glowy Ore', color: 'text-purple-600 dark:text-purple-300', dot: 'bg-purple-400' },
   { id: 'starry', name: 'Starry Ore', color: 'text-amber-600 dark:text-amber-300', dot: 'bg-amber-400' },
 ];
+// Daily Star Bonus rewards after the November 2026 Town Hall based rework.
+const STAR_BONUS_ORE = {
+  8: [480, 33, 1], 9: [630, 42, 1], 10: [760, 43, 1], 11: [860, 47, 1],
+  12: [950, 51, 1], 13: [1050, 56, 1], 14: [1100, 60, 1], 15: [1200, 66, 2],
+  16: [1300, 69, 2], 17: [1400, 78, 2], 18: [1500, 81, 2], 19: [1600, 87, 3],
+};
+// Maximum ore from a completed Clan War at each Town Hall (attack + full win bonus).
+const WAR_ORE = {
+  8: [380, 15, 0], 9: [410, 18, 0], 10: [460, 21, 3], 11: [560, 24, 3],
+  12: [610, 27, 4], 13: [710, 30, 4], 14: [810, 33, 4], 15: [960, 36, 5],
+  16: [1110, 39, 6], 17: [1110, 39, 6], 18: [1110, 39, 6], 19: [1110, 39, 6],
+};
+const RAID_MEDAL_OFFERS = {
+  shiny: { medals: 350, amount: 500, label: '500 Shiny Ore · 350 medals' },
+  glowy: { medals: 300, amount: 50, label: '50 Glowy Ore · 300 medals' },
+  starry: { medals: 350, amount: 5, label: '5 Starry Ore · 350 medals' },
+};
+const DAYS_PER_MONTH = 30;
 const STORAGE_KEY = 'coc-equipment-ore-plan-v1';
 const PLAYER_TAG_KEY = 'coc-equipment-player-tag-v1';
 const INITIAL = { plan: [], levels: {}, ore: { shiny: 0, glowy: 0, starry: 0 } };
@@ -41,6 +59,26 @@ function costBetween(item, current, target) {
     if (item.rarity === 'Epic') totals.starry += STARRY[level] || 0;
   }
   return totals;
+}
+
+function monthlyOreIncome({ townHall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks }) {
+  const hall = Math.min(19, Math.max(8, Number(townHall) || 8));
+  const star = STAR_BONUS_ORE[hall];
+  const war = WAR_ORE[hall];
+  const winRate = Math.min(100, Math.max(0, Number(warWinRate) || 0)) / 100;
+  const warMultiplier = winRate + (1 - winRate) * 0.625;
+  let medalsLeft = Math.max(0, Number(raidMedals) || 0);
+  const packs = {};
+  for (const id of ['starry', 'glowy', 'shiny']) {
+    const offer = RAID_MEDAL_OFFERS[id];
+    packs[id] = Math.min(Number(raidOrePacks?.[id]) || 0, Math.floor(medalsLeft / offer.medals));
+    medalsLeft -= packs[id] * offer.medals;
+  }
+  return {
+    shiny: Math.round(star[0] * starBonusDays + war[0] * warsPerMonth * warMultiplier) + packs.shiny * RAID_MEDAL_OFFERS.shiny.amount,
+    glowy: Math.round(star[1] * starBonusDays + war[1] * warsPerMonth * warMultiplier) + packs.glowy * RAID_MEDAL_OFFERS.glowy.amount,
+    starry: Math.round(star[2] * starBonusDays + war[2] * warsPerMonth * warMultiplier) + packs.starry * RAID_MEDAL_OFFERS.starry.amount,
+  };
 }
 
 function readSavedPlan() {
@@ -102,9 +140,18 @@ export default function EquipmentPage() {
   const [loaded, setLoaded] = useState(false);
   const [heroFilter, setHeroFilter] = useState('All heroes');
   const [search, setSearch] = useState('');
+  const [equipmentPickerOpen, setEquipmentPickerOpen] = useState(true);
   const [copied, setCopied] = useState(false);
   const [playerTag, setPlayerTag] = useState('');
   const [playerName, setPlayerName] = useState('');
+  const [playerTownHall, setPlayerTownHall] = useState(0);
+  const [calculatorTownHall, setCalculatorTownHall] = useState(16);
+  const [starBonusDays, setStarBonusDays] = useState(30);
+  const [warsPerMonth, setWarsPerMonth] = useState(15);
+  const [warWinRate, setWarWinRate] = useState(50);
+  const [warWinRateInput, setWarWinRateInput] = useState('50');
+  const [raidMedals, setRaidMedals] = useState(0);
+  const [raidOrePacks, setRaidOrePacks] = useState({ shiny: 0, glowy: 0, starry: 0 });
   const [playerLoading, setPlayerLoading] = useState(false);
   const [playerError, setPlayerError] = useState('');
   const [profileMessage, setProfileMessage] = useState('');
@@ -134,6 +181,19 @@ export default function EquipmentPage() {
     starry: sum.starry + row.cost.starry,
   }), { shiny: 0, glowy: 0, starry: 0 }), [planWithCosts]);
   const totalItems = saved.plan.length;
+  const monthlyIncome = useMemo(() => monthlyOreIncome({ townHall: calculatorTownHall || playerTownHall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks }), [calculatorTownHall, playerTownHall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks]);
+  const monthsToMax = useMemo(() => {
+    const needed = planWithCosts.reduce((sum, row) => ({
+      shiny: sum.shiny + row.cost.shiny,
+      glowy: sum.glowy + row.cost.glowy,
+      starry: sum.starry + row.cost.starry,
+    }), { shiny: 0, glowy: 0, starry: 0 });
+    const months = ORES.map(({ id }) => {
+      const remaining = Math.max(0, needed[id] - saved.ore[id]);
+      return remaining === 0 ? 0 : monthlyIncome[id] > 0 ? remaining / monthlyIncome[id] : Infinity;
+    });
+    return months.some((value) => !Number.isFinite(value)) ? Infinity : Math.ceil(Math.max(0, ...months));
+  }, [planWithCosts, saved.ore, monthlyIncome]);
   const selectedBookmarkedPlayer = savedPlayers.find((player) => normalizeTag(player.tag) === normalizeTag(playerTag));
 
   const addItem = (item) => setSaved((value) => value.plan.some((row) => row.name === item.name) ? value : ({ ...value, plan: [...value.plan, { name: item.name, current: value.levels?.[item.name] || 1, target: item.max }] }));
@@ -192,6 +252,8 @@ export default function EquipmentPage() {
       });
       setPlayerTag(player.tag || requestedTag);
       setPlayerName(player.name || 'Player profile');
+      setPlayerTownHall(Number(player.townHallLevel) || 0);
+      setCalculatorTownHall(Math.min(19, Math.max(8, Number(player.townHallLevel) || 16)));
       window.localStorage.setItem(PLAYER_TAG_KEY, player.tag || requestedTag);
       setProfileMessage(`Loaded ${matchingItems.length} equipment pieces from ${player.name || player.tag || requestedTag}.`);
     } catch (error) {
@@ -203,7 +265,8 @@ export default function EquipmentPage() {
 
   const copyPlanLink = async () => {
     const url = new URL(window.location.href);
-    url.searchParams.set('plan', btoa(unescape(encodeURIComponent(JSON.stringify(saved)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', ''));
+    const shareData = { ...saved, oreIncome: { townHall: calculatorTownHall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks } };
+    url.searchParams.set('plan', btoa(unescape(encodeURIComponent(JSON.stringify(shareData)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', ''));
     await navigator.clipboard.writeText(url.toString());
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
@@ -215,7 +278,20 @@ export default function EquipmentPage() {
     try {
       const standard = encoded.replaceAll('-', '+').replaceAll('_', '/');
       const imported = JSON.parse(decodeURIComponent(escape(atob(standard))));
-      if (Array.isArray(imported.plan)) setSaved(readPlanFromData(imported));
+      if (Array.isArray(imported.plan)) {
+        setSaved(readPlanFromData(imported));
+        if (imported.oreIncome) {
+          const income = imported.oreIncome;
+          if (income.townHall) setCalculatorTownHall(Math.min(19, Math.max(8, Number(income.townHall) || 16)));
+          setStarBonusDays(Math.min(60, Math.max(0, Number(income.starBonusDays) || 0)));
+          setWarsPerMonth(Math.min(30, Math.max(0, Number(income.warsPerMonth) || 0)));
+          const importedWinRate = Math.min(100, Math.max(0, Number(income.warWinRate) || 0));
+          setWarWinRate(importedWinRate);
+          setWarWinRateInput(String(importedWinRate));
+          setRaidMedals(Math.min(50000, Math.max(0, Number(income.raidMedals) || 0)));
+          if (income.raidOrePacks) setRaidOrePacks(Object.fromEntries(['shiny', 'glowy', 'starry'].map((id) => [id, Math.min(8, Math.max(0, Number(income.raidOrePacks[id]) || 0))])));
+        }
+      }
     } catch {
       // An invalid or out-of-date link simply leaves the local plan in place.
     }
@@ -236,7 +312,8 @@ export default function EquipmentPage() {
       </section>
 
       <section className="mb-5 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-5" aria-labelledby="equipment-list-heading">
-        <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 id="equipment-list-heading" className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Choose equipment</h2><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Add pieces to your plan to calculate their upgrade cost.</p></div><span className="text-xs text-neutral-400">{filteredEquipment.length} pieces</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="equipment-list-heading" className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Choose equipment</h2><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Add pieces to your plan to calculate their upgrade cost.</p></div><div className="flex items-center gap-3"><span className="text-xs text-neutral-400">{filteredEquipment.length} pieces</span><button type="button" aria-expanded={equipmentPickerOpen} aria-controls="equipment-picker-content" onClick={() => setEquipmentPickerOpen((open) => !open)} className="rounded-lg border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800">{equipmentPickerOpen ? 'Minimize' : 'Expand'}</button></div></div>
+        {equipmentPickerOpen && <div id="equipment-picker-content">
         <div className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_220px]"><label className="sr-only" htmlFor="equipment-search">Search equipment</label><input id="equipment-search" type="search" placeholder="Search equipment" value={search} onChange={(event) => setSearch(event.target.value)} className="h-10 rounded-xl border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100" /><CustomDropdown value={heroFilter} ariaLabel="Filter by hero" options={['All heroes', 'Barbarian King', 'Archer Queen', 'Grand Warden', 'Royal Champion', 'Minion Prince', 'Dragon Duke'].map((hero) => ({ value: hero, label: hero }))} onChange={setHeroFilter} /></div>
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {filteredEquipment.map((item) => {
@@ -246,11 +323,15 @@ export default function EquipmentPage() {
           {!filteredEquipment.length && <p className="col-span-full py-6 text-center text-sm text-neutral-500">No equipment matches this search.</p>}
         </div>
         <p className="mt-3 text-[10px] text-neutral-400">Equipment images provided by <a href="https://github.com/ClashKingInc/ClashKingAssets" target="_blank" rel="noreferrer" className="underline underline-offset-2">ClashKing Assets</a>.</p>
+        </div>}
       </section>
+
+      <OreIncomeCalculator townHall={calculatorTownHall || playerTownHall} setTownHall={setCalculatorTownHall} starBonusDays={starBonusDays} setStarBonusDays={setStarBonusDays} warsPerMonth={warsPerMonth} setWarsPerMonth={setWarsPerMonth} warWinRate={warWinRate} setWarWinRate={setWarWinRate} warWinRateInput={warWinRateInput} setWarWinRateInput={setWarWinRateInput} raidMedals={raidMedals} setRaidMedals={setRaidMedals} raidOrePacks={raidOrePacks} setRaidOrePacks={setRaidOrePacks} />
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(290px,0.8fr)]">
         <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900/50" aria-labelledby="plan-heading">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-4 py-4 dark:border-neutral-800 sm:px-5"><div><h2 id="plan-heading" className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Upgrade plan</h2><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{totalItems} {totalItems === 1 ? 'piece' : 'pieces'} selected</p></div>{totalItems > 0 && <button type="button" onClick={clearPlan} className="rounded-lg px-3 py-2 text-xs font-medium text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-white">Clear plan</button>}</div>
+          <div className="border-b border-neutral-100 bg-neutral-50/70 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-800/30 sm:px-5"><p className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">{totalItems ? (monthsToMax === Infinity ? 'Cannot estimate max time with zero monthly ore income for a required ore.' : monthsToMax === 0 ? 'Your selected equipment is already at its targets.' : `Estimated time to finish: ${monthsToMax} ${monthsToMax === 1 ? 'month' : 'months'}`) : 'Add equipment to estimate time to finish your plan.'}</p><p className="mt-1 text-[10px] leading-relaxed text-neutral-500 dark:text-neutral-400">Based on the slowest ore type, after subtracting your current ore balance, assuming monthly income stays the same.</p></div>
           {planWithCosts.length ? <div className="divide-y divide-neutral-100 dark:divide-neutral-800">{planWithCosts.map(({ name, current, target, item, cost }) => <article key={name} className="flex flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3.5 sm:px-5"><EquipmentIcon name={name} level={current} maxLevel={item.max} /><div className="min-w-[130px] flex-1"><h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">{name}</h3><p className="mt-0.5 text-[10px] text-neutral-500 dark:text-neutral-400">{item.hero} · {item.rarity}</p></div><div className="flex items-center gap-2"><label className="text-[10px] text-neutral-400">Lv.<CustomDropdown ariaLabel={`${name} current level`} value={current} onChange={(level) => updateItem(name, 'current', level)} className="ml-1 inline-block w-16 align-middle" options={Array.from({ length: item.max }, (_, index) => index + 1).map((level) => ({ value: level, label: String(level) }))} /></label><span className="text-neutral-300 dark:text-neutral-600">→</span><label className="text-[10px] text-neutral-400">Lv.<CustomDropdown ariaLabel={`${name} target level`} value={target} onChange={(level) => updateItem(name, 'target', level)} className="ml-1 inline-block w-16 align-middle" options={Array.from({ length: item.max }, (_, index) => index + 1).map((level) => ({ value: level, label: String(level), disabled: level < current }))} /></label></div><div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 pl-11 text-[10px] sm:w-auto sm:pl-0">{ORES.map((ore) => <span key={ore.id} className={`inline-flex items-center gap-1 ${ore.color}`}><i className={`h-1.5 w-1.5 rounded-full ${ore.dot}`} />{numberFormat.format(cost[ore.id])}</span>)}<button type="button" onClick={() => removeItem(name)} aria-label={`Remove ${name}`} title="Remove from plan" className="ml-auto rounded-md px-1.5 py-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-500 dark:hover:bg-neutral-800 sm:ml-0">×</button></div></article>)}</div> : <div className="px-5 py-12 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-neutral-100 text-xl text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300">＋</div><h3 className="mt-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">Your plan is empty</h3><p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">Pick equipment above to add it here. Set a current level and a goal to see the ore needed.</p></div>}
         </section>
 
@@ -262,6 +343,24 @@ export default function EquipmentPage() {
       </div>
     </main>
   );
+}
+
+function OreIncomeCalculator({ townHall, setTownHall, starBonusDays, setStarBonusDays, warsPerMonth, setWarsPerMonth, warWinRate, setWarWinRate, warWinRateInput, setWarWinRateInput, raidMedals, setRaidMedals, raidOrePacks, setRaidOrePacks }) {
+  const hall = Math.min(19, Math.max(8, Number(townHall) || 8));
+  // Offer selection order gives Starry first claim on the user's monthly medal budget.
+  let medalsLeft = raidMedals;
+  for (const id of ['starry', 'glowy', 'shiny']) medalsLeft -= Math.min(raidOrePacks[id], Math.floor(medalsLeft / RAID_MEDAL_OFFERS[id].medals)) * RAID_MEDAL_OFFERS[id].medals;
+  const medalsSpent = raidMedals - medalsLeft;
+  const monthly = monthlyOreIncome({ townHall: hall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks });
+  const inputClass = 'mt-1 h-10 w-full rounded-lg border border-neutral-200 bg-white px-2.5 text-sm text-neutral-900 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100';
+
+  return <section className="mb-5 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-5" aria-labelledby="monthly-ore-heading">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="monthly-ore-heading" className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Monthly ore income</h2><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Estimate from Star Bonuses and Clan Wars. Loading a profile fills in its Town Hall; you can adjust it here.</p></div><label className="w-32 text-[11px] font-medium text-neutral-500">Town Hall<select aria-label="Town Hall for ore estimate" value={hall} onChange={(event) => setTownHall(Number(event.target.value))} className={inputClass}>{Array.from({ length: 12 }, (_, index) => index + 8).map((level) => <option key={level} value={level}>TH {level}</option>)}</select></label></div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-[11px] font-medium text-neutral-500">Star Bonuses completed per month<input type="number" min="0" max={60} value={starBonusDays} onChange={(event) => setStarBonusDays(Math.min(60, Math.max(0, Number(event.target.value) || 0)))} className={inputClass} /></label><label className="text-[11px] font-medium text-neutral-500">Clan Wars joined per month<input type="number" min="0" max={30} value={warsPerMonth} onChange={(event) => setWarsPerMonth(Math.min(30, Math.max(0, Number(event.target.value) || 0)))} className={inputClass} /></label><label className="text-[11px] font-medium text-neutral-500">War win rate (%)<input type="number" min="0" max="100" value={warWinRateInput} onChange={(event) => { const input = event.target.value; setWarWinRateInput(input); if (input !== '') setWarWinRate(Math.min(100, Math.max(0, Number(input)))); }} onBlur={() => { const normalized = String(Math.min(100, Math.max(0, Number(warWinRateInput) || 0))); setWarWinRateInput(normalized); setWarWinRate(Number(normalized)); }} className={inputClass} /></label></div>
+    <div className="mt-4 rounded-xl border border-neutral-100 p-3 dark:border-neutral-800"><div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">Raid Medal spending</h3><p className="mt-1 text-[10px] text-neutral-500 dark:text-neutral-400">Choose your monthly medal budget and Trader ore offers to buy.</p></div><label className="w-36 text-[10px] font-medium text-neutral-500">Medals available / month<input type="number" min="0" max="50000" value={raidMedals} onChange={(event) => setRaidMedals(Math.min(50000, Math.max(0, Number(event.target.value) || 0)))} className={inputClass} /></label></div><div className="mt-3 grid gap-2 sm:grid-cols-3">{ORES.map((ore) => <label key={ore.id} className="text-[10px] font-medium text-neutral-500">{RAID_MEDAL_OFFERS[ore.id].label}<select value={raidOrePacks[ore.id]} onChange={(event) => setRaidOrePacks((value) => ({ ...value, [ore.id]: Number(event.target.value) }))} className={inputClass}>{Array.from({ length: 9 }, (_, count) => <option key={count} value={count}>{count} {count === 1 ? 'offer' : 'offers'}</option>)}</select><span className="mt-1 block text-[9px] text-neutral-400">Selected: up to {raidOrePacks[ore.id]} offer{raidOrePacks[ore.id] === 1 ? '' : 's'}</span></label>)}</div><p className="mt-2 text-[10px] text-neutral-500 dark:text-neutral-400">Uses {numberFormat.format(raidMedals - medalsLeft)} of {numberFormat.format(raidMedals)} medals. If selected offers exceed your budget, Starry is allocated first, then Glowy, then Shiny.</p></div>
+    <div className="mt-4 grid grid-cols-3 gap-2">{ORES.map((ore) => <div key={ore.id} className="rounded-xl border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900"><p className={`text-[10px] font-medium ${ore.color}`}>{ore.name}</p><p className="mt-1 text-lg font-bold text-neutral-900 dark:text-neutral-100">{numberFormat.format(monthly[ore.id])}</p></div>)}</div>
+    <p className="mt-3 text-[10px] leading-relaxed text-neutral-400">Assumes one full Star Bonus per selected day. War estimate assumes full attacks and averages wins at 100%, draws at 75%, and losses at 50%; the non-win share is modeled as an even split of draws and losses. Actual war ore varies with destruction and war size. Trader limits are two of each selected offer per weekly restock, modeled as up to eight purchases per month.</p>
+  </section>;
 }
 
 function readPlanFromData(data) {

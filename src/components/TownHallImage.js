@@ -1,7 +1,18 @@
 // src/components/TownHallImage.js
+ 'use client';
+
+import { useState } from 'react';
 import Image from 'next/image';
 
 export default function TownHallImage({ level, size = 'md' }) {
+  const [imageError, setImageError] = useState(false);
+  const [previousLevel, setPreviousLevel] = useState(level);
+
+  if (previousLevel !== level) {
+    setPreviousLevel(level);
+    setImageError(false);
+  }
+
   if (!level) return null;
 
   const imageLevel = Math.min(19, Math.max(1, Number(level)));
@@ -20,13 +31,20 @@ export default function TownHallImage({ level, size = 'md' }) {
 
   return (
     <div className={`relative ${sizeClasses} shrink-0`}>
-      <Image
-        src={imageUrl}
-        alt={`Town Hall Level ${imageLevel}`}
-        fill
-        sizes={`${pixelSize}px`}
-        className="object-contain"
-      />
+      {imageError ? (
+        <span className="grid h-full w-full place-items-center rounded-md bg-neutral-200 text-[9px] font-bold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300" aria-label={`Town Hall Level ${imageLevel}`}>
+          TH{imageLevel}
+        </span>
+      ) : (
+        <Image
+          src={imageUrl}
+          alt={`Town Hall Level ${imageLevel}`}
+          fill
+          sizes={`${pixelSize}px`}
+          className="object-contain"
+          onError={() => setImageError(true)}
+        />
+      )}
     </div>
   );
 }
