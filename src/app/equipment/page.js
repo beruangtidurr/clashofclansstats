@@ -30,12 +30,6 @@ const STAR_BONUS_ORE = {
   12: [950, 51, 1], 13: [1050, 56, 1], 14: [1100, 60, 1], 15: [1200, 66, 2],
   16: [1300, 69, 2], 17: [1400, 78, 2], 18: [1500, 81, 2], 19: [1600, 87, 3],
 };
-// Maximum ore from a completed Clan War at each Town Hall (attack + full win bonus).
-const WAR_ORE = {
-  8: [380, 15, 0], 9: [410, 18, 0], 10: [460, 21, 3], 11: [560, 24, 3],
-  12: [610, 27, 4], 13: [710, 30, 4], 14: [810, 33, 4], 15: [960, 36, 5],
-  16: [1110, 39, 6], 17: [1110, 39, 6], 18: [1110, 39, 6], 19: [1110, 39, 6],
-};
 const RAID_MEDAL_OFFERS = {
   shiny: { medals: 350, amount: 500, label: '500 Shiny Ore · 350 medals' },
   glowy: { medals: 300, amount: 50, label: '50 Glowy Ore · 300 medals' },
@@ -61,12 +55,10 @@ function costBetween(item, current, target) {
   return totals;
 }
 
-function monthlyOreIncome({ townHall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks }) {
+function monthlyOreIncome({ townHall, starBonusDays, warsPerMonth, warBonusOre, raidMedals, raidOrePacks }) {
   const hall = Math.min(19, Math.max(8, Number(townHall) || 8));
   const star = STAR_BONUS_ORE[hall];
-  const war = WAR_ORE[hall];
-  const winRate = Math.min(100, Math.max(0, Number(warWinRate) || 0)) / 100;
-  const warMultiplier = winRate + (1 - winRate) * 0.625;
+  const war = Object.fromEntries(['shiny', 'glowy', 'starry'].map((id) => [id, Math.max(0, Number(warBonusOre?.[id]) || 0)]));
   let medalsLeft = Math.max(0, Number(raidMedals) || 0);
   const packs = {};
   for (const id of ['starry', 'glowy', 'shiny']) {
@@ -75,9 +67,9 @@ function monthlyOreIncome({ townHall, starBonusDays, warsPerMonth, warWinRate, r
     medalsLeft -= packs[id] * offer.medals;
   }
   return {
-    shiny: Math.round(star[0] * starBonusDays + war[0] * warsPerMonth * warMultiplier) + packs.shiny * RAID_MEDAL_OFFERS.shiny.amount,
-    glowy: Math.round(star[1] * starBonusDays + war[1] * warsPerMonth * warMultiplier) + packs.glowy * RAID_MEDAL_OFFERS.glowy.amount,
-    starry: Math.round(star[2] * starBonusDays + war[2] * warsPerMonth * warMultiplier) + packs.starry * RAID_MEDAL_OFFERS.starry.amount,
+    shiny: Math.round(star[0] * starBonusDays + war.shiny * warsPerMonth) + packs.shiny * RAID_MEDAL_OFFERS.shiny.amount,
+    glowy: Math.round(star[1] * starBonusDays + war.glowy * warsPerMonth) + packs.glowy * RAID_MEDAL_OFFERS.glowy.amount,
+    starry: Math.round(star[2] * starBonusDays + war.starry * warsPerMonth) + packs.starry * RAID_MEDAL_OFFERS.starry.amount,
   };
 }
 
@@ -148,8 +140,7 @@ export default function EquipmentPage() {
   const [calculatorTownHall, setCalculatorTownHall] = useState(16);
   const [starBonusDays, setStarBonusDays] = useState(30);
   const [warsPerMonth, setWarsPerMonth] = useState(15);
-  const [warWinRate, setWarWinRate] = useState(50);
-  const [warWinRateInput, setWarWinRateInput] = useState('50');
+  const [warBonusOre, setWarBonusOre] = useState({ shiny: 0, glowy: 0, starry: 0 });
   const [raidMedals, setRaidMedals] = useState(0);
   const [raidOrePacks, setRaidOrePacks] = useState({ shiny: 0, glowy: 0, starry: 0 });
   const [playerLoading, setPlayerLoading] = useState(false);
@@ -181,7 +172,7 @@ export default function EquipmentPage() {
     starry: sum.starry + row.cost.starry,
   }), { shiny: 0, glowy: 0, starry: 0 }), [planWithCosts]);
   const totalItems = saved.plan.length;
-  const monthlyIncome = useMemo(() => monthlyOreIncome({ townHall: calculatorTownHall || playerTownHall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks }), [calculatorTownHall, playerTownHall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks]);
+  const monthlyIncome = useMemo(() => monthlyOreIncome({ townHall: calculatorTownHall || playerTownHall, starBonusDays, warsPerMonth, warBonusOre, raidMedals, raidOrePacks }), [calculatorTownHall, playerTownHall, starBonusDays, warsPerMonth, warBonusOre, raidMedals, raidOrePacks]);
   const monthsToMax = useMemo(() => {
     const needed = planWithCosts.reduce((sum, row) => ({
       shiny: sum.shiny + row.cost.shiny,
@@ -265,7 +256,7 @@ export default function EquipmentPage() {
 
   const copyPlanLink = async () => {
     const url = new URL(window.location.href);
-    const shareData = { ...saved, oreIncome: { townHall: calculatorTownHall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks } };
+    const shareData = { ...saved, oreIncome: { townHall: calculatorTownHall, starBonusDays, warsPerMonth, warBonusOre, raidMedals, raidOrePacks } };
     url.searchParams.set('plan', btoa(unescape(encodeURIComponent(JSON.stringify(shareData)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', ''));
     await navigator.clipboard.writeText(url.toString());
     setCopied(true);
@@ -285,9 +276,7 @@ export default function EquipmentPage() {
           if (income.townHall) setCalculatorTownHall(Math.min(19, Math.max(8, Number(income.townHall) || 16)));
           setStarBonusDays(Math.min(60, Math.max(0, Number(income.starBonusDays) || 0)));
           setWarsPerMonth(Math.min(30, Math.max(0, Number(income.warsPerMonth) || 0)));
-          const importedWinRate = Math.min(100, Math.max(0, Number(income.warWinRate) || 0));
-          setWarWinRate(importedWinRate);
-          setWarWinRateInput(String(importedWinRate));
+          if (income.warBonusOre) setWarBonusOre(Object.fromEntries(['shiny', 'glowy', 'starry'].map((id) => [id, Math.max(0, Number(income.warBonusOre[id]) || 0)])));
           setRaidMedals(Math.min(50000, Math.max(0, Number(income.raidMedals) || 0)));
           if (income.raidOrePacks) setRaidOrePacks(Object.fromEntries(['shiny', 'glowy', 'starry'].map((id) => [id, Math.min(8, Math.max(0, Number(income.raidOrePacks[id]) || 0))])));
         }
@@ -326,7 +315,7 @@ export default function EquipmentPage() {
         </div>}
       </section>
 
-      <OreIncomeCalculator townHall={calculatorTownHall || playerTownHall} setTownHall={setCalculatorTownHall} starBonusDays={starBonusDays} setStarBonusDays={setStarBonusDays} warsPerMonth={warsPerMonth} setWarsPerMonth={setWarsPerMonth} warWinRate={warWinRate} setWarWinRate={setWarWinRate} warWinRateInput={warWinRateInput} setWarWinRateInput={setWarWinRateInput} raidMedals={raidMedals} setRaidMedals={setRaidMedals} raidOrePacks={raidOrePacks} setRaidOrePacks={setRaidOrePacks} />
+      <OreIncomeCalculator townHall={calculatorTownHall || playerTownHall} setTownHall={setCalculatorTownHall} starBonusDays={starBonusDays} setStarBonusDays={setStarBonusDays} warsPerMonth={warsPerMonth} setWarsPerMonth={setWarsPerMonth} warBonusOre={warBonusOre} setWarBonusOre={setWarBonusOre} raidMedals={raidMedals} setRaidMedals={setRaidMedals} raidOrePacks={raidOrePacks} setRaidOrePacks={setRaidOrePacks} />
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(290px,0.8fr)]">
         <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900/50" aria-labelledby="plan-heading">
@@ -345,21 +334,22 @@ export default function EquipmentPage() {
   );
 }
 
-function OreIncomeCalculator({ townHall, setTownHall, starBonusDays, setStarBonusDays, warsPerMonth, setWarsPerMonth, warWinRate, setWarWinRate, warWinRateInput, setWarWinRateInput, raidMedals, setRaidMedals, raidOrePacks, setRaidOrePacks }) {
+function OreIncomeCalculator({ townHall, setTownHall, starBonusDays, setStarBonusDays, warsPerMonth, setWarsPerMonth, warBonusOre, setWarBonusOre, raidMedals, setRaidMedals, raidOrePacks, setRaidOrePacks }) {
   const hall = Math.min(19, Math.max(8, Number(townHall) || 8));
   // Offer selection order gives Starry first claim on the user's monthly medal budget.
   let medalsLeft = raidMedals;
   for (const id of ['starry', 'glowy', 'shiny']) medalsLeft -= Math.min(raidOrePacks[id], Math.floor(medalsLeft / RAID_MEDAL_OFFERS[id].medals)) * RAID_MEDAL_OFFERS[id].medals;
   const medalsSpent = raidMedals - medalsLeft;
-  const monthly = monthlyOreIncome({ townHall: hall, starBonusDays, warsPerMonth, warWinRate, raidMedals, raidOrePacks });
+  const monthly = monthlyOreIncome({ townHall: hall, starBonusDays, warsPerMonth, warBonusOre, raidMedals, raidOrePacks });
   const inputClass = 'mt-1 h-10 w-full rounded-lg border border-neutral-200 bg-white px-2.5 text-sm text-neutral-900 outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100';
 
   return <section className="mb-5 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-5" aria-labelledby="monthly-ore-heading">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="monthly-ore-heading" className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Monthly ore income</h2><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Estimate from Star Bonuses and Clan Wars. Loading a profile fills in its Town Hall; you can adjust it here.</p></div><label className="w-32 text-[11px] font-medium text-neutral-500">Town Hall<select aria-label="Town Hall for ore estimate" value={hall} onChange={(event) => setTownHall(Number(event.target.value))} className={inputClass}>{Array.from({ length: 12 }, (_, index) => index + 8).map((level) => <option key={level} value={level}>TH {level}</option>)}</select></label></div>
-    <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-[11px] font-medium text-neutral-500">Star Bonuses completed per month<input type="number" min="0" max={60} value={starBonusDays} onChange={(event) => setStarBonusDays(Math.min(60, Math.max(0, Number(event.target.value) || 0)))} className={inputClass} /></label><label className="text-[11px] font-medium text-neutral-500">Clan Wars joined per month<input type="number" min="0" max={30} value={warsPerMonth} onChange={(event) => setWarsPerMonth(Math.min(30, Math.max(0, Number(event.target.value) || 0)))} className={inputClass} /></label><label className="text-[11px] font-medium text-neutral-500">War win rate (%)<input type="number" min="0" max="100" value={warWinRateInput} onChange={(event) => { const input = event.target.value; setWarWinRateInput(input); if (input !== '') setWarWinRate(Math.min(100, Math.max(0, Number(input)))); }} onBlur={() => { const normalized = String(Math.min(100, Math.max(0, Number(warWinRateInput) || 0))); setWarWinRateInput(normalized); setWarWinRate(Number(normalized)); }} className={inputClass} /></label></div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-[11px] font-medium text-neutral-500">Star Bonuses completed per month<input type="number" min="0" max="60" value={starBonusDays} onChange={(event) => setStarBonusDays(Math.min(60, Math.max(0, Number(event.target.value) || 0)))} className={inputClass} /></label><label className="text-[11px] font-medium text-neutral-500">Clan Wars joined per month<input type="number" min="0" max="30" value={warsPerMonth} onChange={(event) => setWarsPerMonth(Math.min(30, Math.max(0, Number(event.target.value) || 0)))} className={inputClass} /></label></div>
+    <div className="mt-4 rounded-xl border border-neutral-100 p-3 dark:border-neutral-800"><h3 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">Average bonus ore received per war</h3><p className="mt-1 text-[10px] text-neutral-500 dark:text-neutral-400">Enter the actual bonus ore you typically receive after a war. This is multiplied by wars joined per month.</p><div className="mt-3 grid grid-cols-3 gap-2">{ORES.map((ore) => <label key={ore.id} className={`text-[10px] font-medium ${ore.color}`}>{ore.name}<input aria-label={`${ore.name} earned per war`} type="number" min="0" step="1" value={warBonusOre[ore.id]} onChange={(event) => setWarBonusOre((value) => ({ ...value, [ore.id]: Math.max(0, Number(event.target.value) || 0) }))} className={inputClass} /></label>)}</div></div>
     <div className="mt-4 rounded-xl border border-neutral-100 p-3 dark:border-neutral-800"><div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">Raid Medal spending</h3><p className="mt-1 text-[10px] text-neutral-500 dark:text-neutral-400">Choose your monthly medal budget and Trader ore offers to buy.</p></div><label className="w-36 text-[10px] font-medium text-neutral-500">Medals available / month<input type="number" min="0" max="50000" value={raidMedals} onChange={(event) => setRaidMedals(Math.min(50000, Math.max(0, Number(event.target.value) || 0)))} className={inputClass} /></label></div><div className="mt-3 grid gap-2 sm:grid-cols-3">{ORES.map((ore) => <label key={ore.id} className="text-[10px] font-medium text-neutral-500">{RAID_MEDAL_OFFERS[ore.id].label}<select value={raidOrePacks[ore.id]} onChange={(event) => setRaidOrePacks((value) => ({ ...value, [ore.id]: Number(event.target.value) }))} className={inputClass}>{Array.from({ length: 9 }, (_, count) => <option key={count} value={count}>{count} {count === 1 ? 'offer' : 'offers'}</option>)}</select><span className="mt-1 block text-[9px] text-neutral-400">Selected: up to {raidOrePacks[ore.id]} offer{raidOrePacks[ore.id] === 1 ? '' : 's'}</span></label>)}</div><p className="mt-2 text-[10px] text-neutral-500 dark:text-neutral-400">Uses {numberFormat.format(raidMedals - medalsLeft)} of {numberFormat.format(raidMedals)} medals. If selected offers exceed your budget, Starry is allocated first, then Glowy, then Shiny.</p></div>
     <div className="mt-4 grid grid-cols-3 gap-2">{ORES.map((ore) => <div key={ore.id} className="rounded-xl border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900"><p className={`text-[10px] font-medium ${ore.color}`}>{ore.name}</p><p className="mt-1 text-lg font-bold text-neutral-900 dark:text-neutral-100">{numberFormat.format(monthly[ore.id])}</p></div>)}</div>
-    <p className="mt-3 text-[10px] leading-relaxed text-neutral-400">Assumes one full Star Bonus per selected day. War estimate assumes full attacks and averages wins at 100%, draws at 75%, and losses at 50%; the non-win share is modeled as an even split of draws and losses. Actual war ore varies with destruction and war size. Trader limits are two of each selected offer per weekly restock, modeled as up to eight purchases per month.</p>
+    <p className="mt-3 text-[10px] leading-relaxed text-neutral-400">Star Bonus income assumes one full bonus for each selected day. War income uses your entered average bonus per war, so update it to match your actual results. Trader limits are two of each selected offer per weekly restock, modeled as up to eight purchases per month.</p>
   </section>;
 }
 
