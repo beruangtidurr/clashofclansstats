@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import EquipmentIcon from '@/components/EquipmentIcon';
 import { normalizeTag, useSavedPlayers } from '@/components/SavedPlayers';
 import { getPlayerData } from '../actions';
@@ -105,26 +106,60 @@ function OreInput({ ore, value, onChange, compact = false }) {
 
 function CustomDropdown({ value, options, onChange, placeholder, ariaLabel, className = '' }) {
   const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState(null);
   const rootRef = useRef(null);
+  const menuRef = useRef(null);
   const selected = options.find((option) => option.value === value);
 
   useEffect(() => {
     if (!open) return undefined;
+    const updatePosition = () => {
+      const trigger = rootRef.current?.getBoundingClientRect();
+      if (!trigger) return;
+      const menuHeight = Math.min(256, options.length * 36 + 12);
+      const spaceBelow = window.innerHeight - trigger.bottom;
+      const openAbove = spaceBelow < menuHeight && trigger.top > spaceBelow;
+      setMenuStyle({
+        position: 'fixed',
+        left: `${trigger.left}px`,
+        top: `${openAbove ? Math.max(8, trigger.top - menuHeight - 6) : trigger.bottom + 6}px`,
+        width: `${Math.max(trigger.width, 64)}px`,
+        zIndex: 1000,
+      });
+    };
+    updatePosition();
     const closeOnOutsideClick = (event) => {
-      if (!rootRef.current?.contains(event.target)) setOpen(false);
+      if (!rootRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) setOpen(false);
     };
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') setOpen(false);
     };
     document.addEventListener('mousedown', closeOnOutsideClick);
     window.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
     return () => {
       document.removeEventListener('mousedown', closeOnOutsideClick);
       window.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open]);
+  }, [open, options.length]);
 
-  return <div ref={rootRef} className={`relative ${className}`}><button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} onClick={() => setOpen((current) => !current)} className="flex h-full min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white px-3 text-left text-sm text-neutral-800 outline-none transition hover:bg-neutral-50 focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/5 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:focus:border-neutral-500 dark:focus:ring-neutral-100/5"><span className="min-w-0 truncate">{selected?.label || placeholder || ''}</span><svg className={`h-3.5 w-3.5 shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" /></svg></button>{open && <div role="listbox" aria-label={ariaLabel} className="absolute right-0 top-full z-40 mt-1.5 max-h-64 w-full min-w-max overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl shadow-neutral-900/10 dark:border-neutral-700 dark:bg-neutral-900 dark:shadow-black/30">{options.map((option) => <button key={option.value} type="button" role="option" aria-selected={option.value === value} disabled={option.disabled} onClick={() => { if (!option.disabled) { onChange(option.value); setOpen(false); } }} className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-35 ${option.value === value ? 'bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100' : 'text-neutral-600 hover:bg-neutral-50 dark:text-neutral-300 dark:hover:bg-neutral-800/70'}`}><span>{option.label}</span>{option.value === value && <span aria-hidden="true">✓</span>}</button>)}</div>}</div>;
+  return <>
+    <div ref={rootRef} className={`relative ${className}`}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} onClick={() => setOpen((current) => !current)} className="flex h-full min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white px-3 text-left text-sm text-neutral-800 outline-none transition hover:bg-neutral-50 focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/5 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:focus:border-neutral-500 dark:focus:ring-neutral-100/5">
+        <span className="min-w-0 truncate">{selected?.label || placeholder || ''}</span>
+        <svg className={`h-3.5 w-3.5 shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" /></svg>
+      </button>
+    </div>
+    {open && menuStyle && typeof document !== 'undefined' && createPortal(
+      <div ref={menuRef} role="listbox" aria-label={ariaLabel} style={menuStyle} className="max-h-64 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl shadow-neutral-900/10 dark:border-neutral-700 dark:bg-neutral-900 dark:shadow-black/30">
+        {options.map((option) => <button key={option.value} type="button" role="option" aria-selected={option.value === value} disabled={option.disabled} onClick={() => { if (!option.disabled) { onChange(option.value); setOpen(false); } }} className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-35 ${option.value === value ? 'bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100' : 'text-neutral-600 hover:bg-neutral-50 dark:text-neutral-300 dark:hover:bg-neutral-800/70'}`}><span>{option.label}</span>{option.value === value && <span aria-hidden="true">✓</span>}</button>)}
+      </div>,
+      document.body,
+    )}
+  </>;
 }
 
 export default function EquipmentPage() {
