@@ -4,13 +4,14 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { getPlayerData, getPlayerBattleHistory, getPlayerCwlHistory, getCurrentClanWar, getRankedPlayerLeaderboard } from './actions';
+import { getPlayerData, getPlayerBattleHistory, getPlayerCwlHistory, getRankedPlayerLeaderboard } from './actions';
 import LeagueBadge from '@/components/LeagueBadge';
 import TownHallImage from '@/components/TownHallImage';
 import HeroIcon from '@/components/HeroIcon';
 import EquipmentIcon from '@/components/EquipmentIcon';
 import TroopLevels from '@/components/TroopLevels';
 import BattleHistory from '@/components/BattleHistory';
+import ArmyStats from '@/components/ArmyStats';
 import CwlHistory from '@/components/CwlHistory';
 import PlayerLeaderboard from '@/components/PlayerLeaderboard';
 import SavedPlayers, { useSavedPlayers, normalizeTag, StarIcon } from '@/components/SavedPlayers';
@@ -57,14 +58,10 @@ function HomeContent() {
   const [leaderboardGroup, setLeaderboardGroup] = useState(null);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [leaderboardError, setLeaderboardError] = useState(null);
-  const [war, setWar] = useState(null);
-  const [warLoading, setWarLoading] = useState(false);
-  const [warError, setWarError] = useState(null);
   const [playerView, setPlayerView] = useState('profile');
   const [activeTab, setActiveTab] = useState('battles');
   const [copiedTag, setCopiedTag] = useState(false);
   const searchRequestId = useRef(0);
-  const warRequestId = useRef(0);
   const lastProcessedQueryTag = useRef(null);
 
   const {
@@ -99,12 +96,10 @@ function HomeContent() {
       setCwl(null);
     }
 
-    const savedProfile = isPlayerSaved(cleanTag);
     const settledResults = await Promise.allSettled([
       getPlayerData(cleanTag, refresh),
       getPlayerBattleHistory(cleanTag, refresh),
       getPlayerCwlHistory(cleanTag, refresh),
-      savedProfile ? getCurrentClanWar(player?.clan?.tag || '', refresh) : Promise.resolve({ data: null }),
     ]);
 
     if (requestId !== searchRequestId.current) return;
@@ -136,31 +131,10 @@ function HomeContent() {
       setCwl(cwlResult.data || []);
     }
 
-    if (savedProfile && playerResult.data?.clan?.tag) {
-      const warResult = await getCurrentClanWar(playerResult.data.clan.tag, refresh);
-      const currentWar = warResult.data && ['preparation', 'inWar'].includes(warResult.data.state) ? warResult.data : null;
-      setWar(currentWar);
-      setWarError(warResult.error || null);
-    } else {
-      setWar(null);
-      setWarError(null);
-    }
-
     setLoading(false);
     setBattleLoading(false);
     setCwlLoading(false);
-  }, [enrichSavedPlayer, isPlayerSaved, player?.clan?.tag]);
-
-  const refreshWar = useCallback(async () => {
-    if (!player?.clan?.tag || !isPlayerSaved(player.tag)) return;
-    const requestId = ++warRequestId.current;
-    setWarLoading(true);
-    const result = await getCurrentClanWar(player.clan.tag, true);
-    if (requestId !== warRequestId.current) return;
-    setWarError(result.error || null);
-    setWar(result.data && ['preparation', 'inWar'].includes(result.data.state) ? result.data : null);
-    setWarLoading(false);
-  }, [isPlayerSaved, player]);
+  }, [enrichSavedPlayer]);
 
   useEffect(() => {
     const clean = queryTag?.trim() || '';
@@ -185,7 +159,6 @@ function HomeContent() {
   const handleClearSearch = () => {
     lastProcessedQueryTag.current = queryTag?.trim() || null;
     searchRequestId.current += 1;
-    warRequestId.current += 1;
     setTag('');
     setPlayer(null);
     setShowSavedPlayers(true);
@@ -203,9 +176,6 @@ function HomeContent() {
     setLeaderboardGroup(null);
     setLeaderboardError(null);
     setLeaderboardLoading(false);
-    setWar(null);
-    setWarError(null);
-    setWarLoading(false);
     window.history.replaceState(null, '', '/');
   };
 
@@ -359,6 +329,19 @@ function HomeContent() {
               }`}
             >
               Player’s Battle Log
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={playerView === 'stats'}
+              onClick={() => setPlayerView('stats')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                playerView === 'stats'
+                  ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
+                  : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200'
+              }`}
+            >
+              Stats
             </button>
           </div>
 
@@ -567,7 +550,7 @@ function HomeContent() {
               townHallLevel={player.townHallLevel}
             />
           </div>
-          ) : (
+          ) : playerView === 'battles' ? (
           <>
           {/* History Navigation Tabs */}
           <div className="flex p-1 bg-neutral-100 dark:bg-neutral-800/60 rounded-xl mb-4 w-fit">
@@ -648,19 +631,9 @@ function HomeContent() {
             />
           )}
           </>
+          ) : (
+            <ArmyStats battles={battles} loading={battleLoading} error={battleError} />
           )}
-        </>
-      )}
-      {player && isPlayerSaved(player.tag) && war && (
-        <>
-          <button
-            type="button"
-            onClick={() => router.push(`/clan/${encodeURIComponent(war.clan?.tag || player.clan.tag)}/currentwar`)}
-            className="group fixed bottom-5 left-1/2 z-40 inline-flex -translate-x-1/2 cursor-pointer items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-semibold text-neutral-950 shadow-lg shadow-amber-950/20 transition-[transform,box-shadow,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:scale-[1.03] hover:bg-amber-300 hover:shadow-xl hover:shadow-amber-950/25 active:translate-y-0 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 motion-reduce:transition-none dark:bg-amber-400 dark:text-neutral-950 dark:hover:bg-amber-300"
-          >
-            <svg className="h-5 w-5 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-[-8deg] group-hover:scale-110 motion-reduce:transition-none" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.2 2.8 2.8 6.2l5 5-5 5 3.4 3.4 5-5 5 5 3.4-3.4-5-5 5-5-3.4-3.4-5 5-5-5Z" /><path d="m18 2 4 4-4 4-4-4z" opacity=".65" /></svg>
-            View war
-          </button>
         </>
       )}
     </main>

@@ -111,7 +111,36 @@ function getItems(player) {
     heroEquipment: player?.heroEquipment || [],
     builderBuildings: (player?.buildings || []).filter((item) => item.village === 'builderBase'),
     builderHeroes: (player?.heroes || []).filter((item) => item.village === 'builderBase'),
-    builderTroops: [...(player?.troops || []).filter((item) => item.village === 'builderBase'), ...(player?.troops || []).filter((item) => item.village === 'builderBase' && item.isSiege)],
+    builderTroops: (player?.troops || []).filter((item) => item.village === 'builderBase'),
+  };
+}
+
+function buildBotExport(player, savedProgress, now) {
+  const itemsByCategory = getItems(player);
+  const upgrades = CATEGORIES.flatMap((group) => (itemsByCategory[group.key] || []).flatMap((item) => {
+    const builder = group.id.startsWith('builder') || item.village === 'builderBase';
+    const cap = maxLevelAtHall(item, builder ? player.builderHallLevel : player.townHallLevel, builder ? 'builder' : 'home');
+    const state = cap && item.level >= cap
+      ? 'complete'
+      : savedProgress[`${group.id}:${item.name}:${item.level}`]?.status || (item.timerEndsAt > now ? 'upgrading' : 'not-started');
+    if (state !== 'upgrading') return [];
+    return [{
+      category: group.id,
+      name: item.name,
+      level: Number(item.level) || 0,
+      count: Number(item.count) || 1,
+      ...(Number(item.timerEndsAt) > now ? { finishesAt: Math.floor(item.timerEndsAt / 1000) } : {}),
+    }];
+  }));
+  return {
+    tag: player.tag,
+    name: player.name,
+    townHall: Number(player.townHallLevel) || 0,
+    builderHall: Number(player.builderHallLevel) || 0,
+    trophies: Number(player.trophies) || 0,
+    experienceLevel: Number(player.expLevel) || 0,
+    ...(player.clan ? { clan: { tag: player.clan.tag, name: player.clan.name } } : {}),
+    ...(upgrades.length ? { upgrades } : {}),
   };
 }
 
@@ -177,6 +206,8 @@ export default function TrackPage() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const [importMessage, setImportMessage] = useState('');
+  const [exportMessage, setExportMessage] = useState('');
+  const [exportScope, setExportScope] = useState('current');
   const [now, setNow] = useState(Date.now());
   const [savedAccounts, setSavedAccounts] = useState([]);
   const [calendarAccountTag, setCalendarAccountTag] = useState('');
@@ -351,6 +382,35 @@ export default function TrackPage() {
     if (cap && item.level >= cap) return 'complete';
     return playerProgress[`${group}:${item.name}:${item.level}`]?.status || (item.timerEndsAt > now ? 'upgrading' : 'not-started');
   };
+  const exportAccounts = useMemo(() => {
+    const accounts = new Map(savedAccounts.map((account) => [tagKey(account.tag), account]));
+    if (player?.tag) accounts.set(tagKey(player.tag), player);
+    return [...accounts.values()];
+  }, [savedAccounts, player]);
+  const botExport = useMemo(() => player ? {
+    schema: 'clashofstats-tracker-v1',
+    ...buildBotExport(player, playerProgress, now),
+  } : null, [player, playerProgress, now]);
+  const allAccountsExport = useMemo(() => ({
+    schema: 'clashofstats-tracker-bundle-v1',
+    accounts: exportAccounts.map((account) => ({
+      schema: 'clashofstats-tracker-v1',
+      ...buildBotExport(account, progress[tagKey(account.tag)] || {}, now),
+    })),
+  }), [exportAccounts, progress, now]);
+  const selectedBotExport = exportScope === 'all' ? allAccountsExport : botExport;
+  const botExportJson = useMemo(() => selectedBotExport ? JSON.stringify(selectedBotExport) : '', [selectedBotExport]);
+  const botExportPreview = useMemo(() => selectedBotExport ? JSON.stringify(selectedBotExport, null, 2) : '', [selectedBotExport]);
+  const copyBotExport = async () => {
+    try {
+      await navigator.clipboard.writeText(botExportJson);
+      setExportMessage(exportScope === 'all'
+        ? `JSON for ${exportAccounts.length} accounts copied to clipboard.`
+        : 'Bot JSON copied to clipboard.');
+    } catch {
+      setExportMessage('Clipboard access failed. Open Preview JSON and copy it manually.');
+    }
+  };
   const filteredItems = items.filter((item) => {
     const status = itemStatus(category, item);
     return filter === 'all' || (filter === 'upgrading' && status === 'upgrading') || (filter === 'todo' && status !== 'complete') || (filter === 'complete' && status === 'complete');
@@ -500,6 +560,18 @@ export default function TrackPage() {
         <section className="mb-5 flex flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="flex items-center gap-3"><TownHallImage level={player.townHallLevel} /><div><h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">{player.name === 'Imported village' ? `Village ${player.tag}` : player.name}</h2><p className="font-sans text-xs text-neutral-500">{player.tag}{player.clan ? ` · ${player.clan.name}` : ''}</p></div></div>
           <div className="grid grid-cols-3 gap-5 text-center sm:text-right"><div><div className="text-[10px] uppercase tracking-wider text-neutral-400">Town Hall</div><div className="mt-1 font-sans text-sm font-bold text-neutral-900 dark:text-neutral-100">TH {player.townHallLevel}</div></div><div><div className="text-[10px] uppercase tracking-wider text-neutral-400">Trophies</div><div className="mt-1 font-sans text-sm font-bold text-neutral-900 dark:text-neutral-100">{player.trophies?.toLocaleString()}</div></div><div><div className="text-[10px] uppercase tracking-wider text-neutral-400">Player level</div><div className="mt-1 font-sans text-sm font-bold text-neutral-900 dark:text-neutral-100">{player.expLevel}</div></div></div>
+        </section>
+
+        <section className="mb-5 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-5" aria-labelledby="bot-export-heading">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 id="bot-export-heading" className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Export for Discord bot</h2><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Only items currently marked as upgrading are included. Choose the current village or bundle all {exportAccounts.length} saved accounts.</p></div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-700"><span className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400">Export</span><select value={exportScope} onChange={(event) => { setExportScope(event.target.value); setExportMessage(''); }} className="bg-transparent text-xs font-semibold text-neutral-800 outline-none dark:text-neutral-100"><option value="current">Current account</option><option value="all">All accounts ({exportAccounts.length})</option></select></label>
+              <button type="button" onClick={copyBotExport} className="shrink-0 rounded-xl bg-neutral-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300">{exportScope === 'all' ? 'Copy all JSON' : 'Copy JSON'}</button>
+            </div>
+          </div>
+          {exportMessage && <p role="status" className="mt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400">{exportMessage}</p>}
+          <details className="mt-3 border-t border-neutral-100 pt-3 dark:border-neutral-800"><summary className="cursor-pointer text-xs font-medium text-neutral-600 dark:text-neutral-300">Preview JSON format</summary><p className="mt-2 text-[10px] leading-relaxed text-neutral-500 dark:text-neutral-400">The <code>upgrades</code> array includes only items marked as upgrading; finish times use Unix seconds when known. All accounts exports contain an <code>accounts</code> array.</p><pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-neutral-50 p-3 font-mono text-[10px] leading-relaxed text-neutral-700 dark:bg-neutral-950 dark:text-neutral-300">{botExportPreview}</pre></details>
         </section>
 
         <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">

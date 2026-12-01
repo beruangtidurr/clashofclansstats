@@ -47,6 +47,17 @@ const armyEquipmentNames = {
 };
 
 const siegeMachineIds = new Set([4000051, 4000052, 4000062, 4000075, 4000087, 4000091, 4000092, 4000135, 4000188]);
+const siegeMachineNames = new Set(['Wall Wrecker', 'Battle Blimp', 'Stone Slammer', 'Siege Barracks', 'Log Launcher', 'Battle Drill', 'Flame Flinger', 'Troop Launcher'].map((name) => name.toLowerCase()));
+
+function getUnitType(unit) {
+  const sourceType = String(unit.type || '').toLowerCase();
+  const name = String(unit.name || '').toLowerCase();
+  const dataId = Number(unit.dataId || unit.id);
+  if (sourceType === 'siege' || siegeMachineIds.has(dataId) || siegeMachineNames.has(name)) return 'siege';
+  if (sourceType === 'clancastle') return 'clanCastle';
+  if (sourceType === 'clancastlespell') return 'clanCastleSpell';
+  return 'troop';
+}
 
 // Ranked Battles allocate 40 trophies per attack/defense. The battle log API
 // omits this delta, so derive the attack reward from the published scoring bands.
@@ -114,19 +125,21 @@ function decodeArmyShareCode(shareCode) {
     for (const [, quantity, id] of entries) {
       const dataId = baseId + Number(id);
       const name = itemNames[`home:${dataId}`] || (type === 'troop' || type === 'clanCastle' ? superTroopNames[dataId] : undefined);
-      if (name) units.push({ name, type: type === 'clanCastle' && siegeMachineIds.has(dataId) ? 'siege' : type, quantity: Number(quantity) });
+      if (name) units.push({ name, type: siegeMachineIds.has(dataId) || siegeMachineNames.has(name.toLowerCase()) ? 'siege' : type, quantity: Number(quantity) });
     }
   }
   return { units, heroes, heroEquipment, heroLoadouts };
 }
 
-function getArmyUnits(battle) {
+export function getBattleArmy(battle) {
   const source = battle.army || battle.composition || battle;
   const troops = source.troops || source.units || [];
   const spells = source.spells || [];
   const decoded = decodeArmyShareCode(battle.shareCode || battle.armyShareCode);
   const units = [
-    ...troops.map((unit) => ({ ...unit, type: unit.type === 'siege' ? 'siege' : 'troop', quantity: unit.quantity ?? unit.count ?? unit.amount ?? 1 })),
+    ...troops.map((unit) => {
+      return { ...unit, type: getUnitType(unit), quantity: unit.quantity ?? unit.count ?? unit.amount ?? 1 };
+    }),
     ...spells.map((unit) => ({ ...unit, type: 'spell', quantity: unit.quantity ?? unit.count ?? unit.amount ?? 1 })),
   ].filter((unit) => unit.name);
   return {
@@ -141,7 +154,8 @@ function ArmyComposition({ units, heroes = [], heroEquipment = [], heroLoadouts 
   const homeHeroes = heroes.filter((hero) => !hero.village || hero.village === 'home');
   const armyUnits = [
     ...units.filter((unit) => !['siege', 'clanCastle', 'clanCastleSpell'].includes(unit.type)),
-    ...units.filter((unit) => ['siege', 'clanCastle', 'clanCastleSpell'].includes(unit.type)),
+    ...units.filter((unit) => unit.type === 'siege'),
+    ...units.filter((unit) => ['clanCastle', 'clanCastleSpell'].includes(unit.type)),
   ];
   const hasComposition = units.length || homeHeroes.length || heroEquipment.length;
   if (!hasComposition) return <p className="text-xs text-neutral-500 dark:text-neutral-400">Composition details aren’t available for these attacks.</p>;
@@ -399,7 +413,7 @@ export default function BattleHistory({ battles, loading, error }) {
           const destruction = battle.destructionPercentage ?? 0;
           const trophyChange = getBattleTrophyChange(battle);
           const isCopied = copiedCode === battle.shareCode;
-          const army = getArmyUnits(battle);
+          const army = getBattleArmy(battle);
 
           return (
             <div
