@@ -25,7 +25,7 @@ const EVENTS = [
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const displayDate = (value, options = { month: 'short', day: 'numeric' }) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...options });
-const displayMonth = (date, options) => date.toLocaleDateString('en-US', { timeZone: 'UTC', ...options });
+const displayMonth = (date, options) => date.toLocaleDateString('en-US', options);
 
 function eventIsOnDate(event, key) {
   return event.start <= key && key < event.end;
@@ -39,16 +39,12 @@ function eventRange(event) {
 
 export default function CalendarPage() {
   const [today, setToday] = useState(() => new Date());
-  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
+  const [month, setMonth] = useState(() => new Date(2026, 11, 1));
+  const [selectedDate, setSelectedDate] = useState('2026-12-01');
   useEffect(() => {
     const updateToday = () => {
       const current = new Date();
       setToday(current);
-      setMonth((visibleMonth) => visibleMonth.getFullYear() === current.getFullYear() && visibleMonth.getMonth() === current.getMonth()
-        ? visibleMonth
-        : new Date(current.getFullYear(), current.getMonth(), 1));
-      setSelectedDate((selected) => selected === dateKey(today) ? dateKey(current) : selected);
     };
     const interval = setInterval(updateToday, 60_000);
     window.addEventListener('focus', updateToday);
@@ -58,7 +54,7 @@ export default function CalendarPage() {
       window.removeEventListener('focus', updateToday);
       document.removeEventListener('visibilitychange', updateToday);
     };
-  }, [today]);
+  }, []);
   const monthId = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
   const monthEvents = EVENTS.filter((event) => event.start.startsWith(monthId));
   const days = useMemo(() => {
