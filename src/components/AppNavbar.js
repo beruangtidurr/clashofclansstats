@@ -10,6 +10,7 @@ const LINKS = [
   { href: '/calendar', label: 'Events calendar', icon: 'calendar' },
   { href: '/track', label: 'Village tracker', icon: 'tracker' },
   { href: '/equipment', label: 'Equipment & ore', icon: 'equipment' },
+  { href: '/analitic', label: 'Analitic', icon: 'analytics' },
 ];
 
 function NavIcon({ type }) {
@@ -17,6 +18,7 @@ function NavIcon({ type }) {
   if (type === 'clans') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="m12 3 8 4v5c0 4.5-3.3 7.5-8 9-4.7-1.5-8-4.5-8-9V7l8-4Z" /><path d="m9 12 2 2 4-4" /></svg>;
   if (type === 'calendar') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" /></svg>;
   if (type === 'equipment') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="m14.5 6.5 3 3M4 20l5.2-1.2L20 8a2.12 2.12 0 0 0-3-3L6.2 15.8 5 21"/><path d="M3 4h5M5.5 1.5v5M15 15l4 4M14 19l2-2"/></svg>;
+  if (type === 'analytics') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 5-6"/><path d="M16 7h3v3"/></svg>;
   return <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true"><circle cx="5" cy="5" r="2" /><circle cx="12" cy="5" r="2" /><circle cx="19" cy="5" r="2" /><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /><circle cx="5" cy="19" r="2" /><circle cx="12" cy="19" r="2" /><circle cx="19" cy="19" r="2" /></svg>;
 }
 

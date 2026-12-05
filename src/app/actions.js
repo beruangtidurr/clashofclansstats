@@ -38,7 +38,13 @@ export async function getPlayerData(playerTag, fresh = false) {
   }
 
   const data = await response.json();
-  return { data };
+  return {
+    data: {
+      ...data,
+      currentLeagueGroupTag: data.currentLeagueGroupTag || data.leagueGroupTag || data.leagueGroup?.tag || null,
+      currentLeagueSeasonId: data.currentLeagueSeasonId || data.leagueSeasonId || data.leagueGroup?.seasonId || null,
+    },
+  };
 }
 
 export async function getPlayerBattleHistory(playerTag, fresh = false) {
@@ -160,6 +166,9 @@ function normalizeOfficialBattle(entry, playerTag) {
 
   return {
     battleMode: entry.battleType || entry.battleMode || battle.type || battle.mode || 'Attack',
+    leagueGroupTag: entry.leagueGroupTag || entry.groupTag || battle.leagueGroupTag || battle.groupTag || null,
+    leagueSeasonId: entry.leagueSeasonId || entry.seasonId || battle.leagueSeasonId || battle.seasonId || null,
+    leagueTier: entry.leagueTier || battle.leagueTier || null,
     isAttack,
     opponentName: opponent?.name || entry.opponentName || battle.opponentName || '',
     opponentTag: opponent?.tag || entry.opponentTag || battle.opponentTag || '',
