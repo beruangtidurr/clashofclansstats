@@ -3,22 +3,23 @@
 import { useEffect, useMemo, useState } from 'react';
 
 const EVENTS = [
-  { id: 'gold-pass', name: 'November Gold Pass', start: '2026-11-01', end: '2026-12-01', type: 'Season', color: 'bg-amber-500', detail: 'The November Gold Pass features the Grand Titan (Grand Warden).' },
-  { id: 'hammer-jam', name: 'Hammer Jam', start: '2026-11-01', end: '2026-11-16', type: 'Boost', color: 'bg-cyan-500', detail: '50% off upgrade timers and costs, plus a 2× boost to resource collector capacity and production.' },
-  { id: 'cwl', name: 'November Clan War League', start: '2026-11-01', end: '2026-11-11', type: 'Clan', color: 'bg-violet-500', detail: 'November Clan War League.' },
-  { id: 'titan-foundry', name: 'Titan Foundry Scenery', start: '2026-11-03', end: '2026-12-01', type: 'Shop', color: 'bg-indigo-500', detail: 'Titan Foundry scenery available in the shop.' },
-  { id: 'titan-king', name: 'Titan King skin', start: '2026-11-05', end: '2026-12-01', type: 'Hero skin', color: 'bg-rose-500', detail: 'Titan King (Barbarian King) skin arrives in the shop.' },
-  { id: 'titan-prince', name: 'Titan Prince skin', start: '2026-11-07', end: '2026-12-01', type: 'Hero skin', color: 'bg-rose-500', detail: 'Titan Prince (Minion Prince) skin arrives in the shop.' },
-  { id: 'troop-spotlight', name: 'Troop Spotlight Event', start: '2026-11-10', end: '2026-11-17', type: 'Medal event', color: 'bg-fuchsia-500', detail: 'Collect Ice Cubes with Super Yeti and earn Super Medals.' },
-  { id: 'th18-challenge', name: 'Last Town Hall 18 Challenge', start: '2026-11-09', end: '2026-11-16', type: 'Challenge', color: 'bg-amber-500', detail: 'The final Town Hall 18 Challenge.' },
-  { id: 'momma', name: 'M.O.M.M.A Mass Troop Event', start: '2026-11-09', end: '2026-11-10', type: 'Event', color: 'bg-emerald-500', detail: 'Use 25 M.O.M.M.As in battle for free at Town Hall 10 and above.' },
-  { id: 'titan-champion', name: 'Titan Champion skin', start: '2026-11-09', end: '2026-12-01', type: 'Hero skin', color: 'bg-rose-500', detail: 'Titan Champion (Royal Champion) skin arrives in the shop.' },
-  { id: 'titan-queen', name: 'Titan Queen skin', start: '2026-11-11', end: '2026-12-01', type: 'Hero skin', color: 'bg-rose-500', detail: 'Titan Queen (Archer Queen) skin arrives in the shop.' },
-  { id: 'titan-duke', name: 'Titan Duke', start: '2026-11-13', end: '2026-12-01', type: 'Hero skin', color: 'bg-rose-500', detail: 'Titan Duke (Dragon Duke) becomes available.' },
-  { id: 'treasure-hunt', name: 'Treasure Hunt', start: '2026-11-16', end: '2026-11-24', type: 'Event', color: 'bg-emerald-500', detail: 'Treasure Hunt returns for Town Hall 3 through 17.' },
-  { id: 'snackable-troops', name: 'Snackable Troops Event', start: '2026-11-20', end: '2026-11-27', type: 'Event', color: 'bg-sky-500', detail: 'Call in limited backup troops for battles.' },
-  { id: 'clan-games', name: 'November Clan Games', start: '2026-11-22', end: '2026-11-29', type: 'Clan', color: 'bg-violet-500', detail: 'November Clan Games, with Backup Troops for the first four days.' },
-  { id: 'fully-forged', name: 'Fully Forged Challenge', start: '2026-11-24', end: '2026-12-02', type: 'Challenge', color: 'bg-amber-500', detail: 'Assemble heroes made from Siege Machine parts in the Fully Forged Challenge.' },
+  { id: 'clashmas-tree', name: 'Clashmas Tree', start: '2026-12-01', end: '2027-01-02', type: 'Seasonal', color: 'bg-fuchsia-500', detail: 'Make room in your village for this year’s Clashmas Tree.' },
+  { id: 'gold-pass', name: 'December Gold Pass', start: '2026-12-01', end: '2027-01-02', type: 'Season', color: 'bg-amber-500', detail: 'December Gold Pass rewards include the exclusive Grouch Duke hero skin.' },
+  { id: 'cwl', name: 'December Clan War League', start: '2026-12-01', end: '2026-12-12', type: 'Clan', color: 'bg-violet-500', detail: 'December Clan War League. Rally your Clan and take on the competition.' },
+  { id: 'winter-hunt-scenery', name: 'Winter Hunt Scenery', start: '2026-12-03', end: '2027-01-02', type: 'Scenery', color: 'bg-indigo-500', detail: 'The Winter Hunt scenery includes 12 interactive gifts to decorate your village.' },
+  { id: 'frost-yeti', name: 'Mass Troop Event · Frost Yeti', start: '2026-12-04', end: '2026-12-06', type: 'Event', color: 'bg-emerald-500', detail: 'Frost Yeti joins your regular army for a limited time.' },
+  { id: 'wolf-king', name: 'Wolf King skin', start: '2026-12-05', end: '2027-01-02', type: 'Hero skin', color: 'bg-rose-500', detail: 'Wolf King (Barbarian King) skin arrives in the shop.' },
+  { id: 'jingle-prince', name: 'Jingle Prince skin', start: '2026-12-07', end: '2027-01-02', type: 'Hero skin', color: 'bg-rose-500', detail: 'Jingle Prince (Minion Prince) skin arrives with his snowman companion, Flake.' },
+  { id: 'snow-arrives', name: 'Snow arrives in the village', start: '2026-12-08', end: '2026-12-09', type: 'Seasonal', color: 'bg-cyan-500', detail: 'The village gets its seasonal blanket of snow.' },
+  { id: 'craft-event', name: 'Craft Event', start: '2026-12-09', end: '2026-12-24', type: 'Event', color: 'bg-fuchsia-500', detail: 'Collect and trade materials, complete orders, and help Rune Giant forge Legendary Equipment.' },
+  { id: 'battle-options', name: 'Battle Options', start: '2026-12-09', end: '2026-12-24', type: 'Event', color: 'bg-sky-500', detail: 'Summon Clashmas units or unlock extra resources, including Craft Event materials, by attacking.' },
+  { id: 'wild-champion', name: 'Wild Champion skin', start: '2026-12-09', end: '2027-01-02', type: 'Hero skin', color: 'bg-rose-500', detail: 'Wild Champion (Royal Champion) skin arrives in the shop.' },
+  { id: 'dark-wood-queen', name: 'Dark Wood Queen skin', start: '2026-12-11', end: '2027-01-02', type: 'Hero skin', color: 'bg-rose-500', detail: 'Dark Wood Queen (Archer Queen) skin arrives in the shop.' },
+  { id: 'winter-warden', name: 'Winter Warden skin', start: '2026-12-13', end: '2027-01-02', type: 'Hero skin', color: 'bg-rose-500', detail: 'Winter Warden (Grand Warden) skin arrives in the shop.' },
+  { id: 'frost-age-cosmetics', name: 'Frost Age cosmetics return', start: '2026-12-15', end: '2026-12-16', type: 'Shop', color: 'bg-indigo-500', detail: 'Last year’s December Frost Age cosmetics return to the shop.' },
+  { id: 'clan-games', name: 'December Clan Games', start: '2026-12-22', end: '2026-12-29', type: 'Clan', color: 'bg-violet-500', detail: 'Take on challenges with your Clan and earn rewards together.' },
+  { id: 'controllable-hunt', name: 'Controllable Hunt Challenge', start: '2026-12-23', end: '2027-01-02', type: 'Challenge', color: 'bg-amber-500', detail: 'Take direct control of your Heroes across a special multi-level challenge.' },
+  { id: 'mega-cookie', name: 'Mass Troops · Mega C.O.O.K.I.E', start: '2026-12-28', end: '2026-12-30', type: 'Event', color: 'bg-emerald-500', detail: 'Send limited-time Mega C.O.O.K.I.E reinforcements against enemy defenses.' },
 ];
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -119,7 +120,7 @@ export default function CalendarPage() {
       <section className="mt-5 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{displayMonth(month, { month: 'long' })} schedule</h2><p className="mt-1 text-xs text-neutral-500">Published event dates can change. Check the in-game event screen for the latest countdown.</p></div><span className="rounded-lg bg-neutral-100 px-2 py-1 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800">{monthEvents.length} events</span></div>
         {monthEvents.length ? <div className="mt-4 grid gap-2 sm:grid-cols-2">{monthEvents.map((event) => <button key={event.id} type="button" onClick={() => { setSelectedDate(event.start); document.getElementById('calendar-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="flex items-center gap-3 rounded-xl border border-neutral-100 px-3 py-3 text-left transition hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50"><i className={`h-2.5 w-2.5 shrink-0 rounded-full ${event.color}`} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-neutral-800 dark:text-neutral-200">{event.name}</span><span className="mt-0.5 block text-[10px] text-neutral-400">{eventRange(event)}</span></span><span className="text-[10px] text-neutral-400">{event.type}</span></button>)}</div> : <p className="mt-4 text-xs text-neutral-500">No event schedule published for this month.</p>}
-        <p className="mt-4 border-t border-neutral-100 pt-3 text-[10px] text-neutral-400 dark:border-neutral-800">Source: <a href="https://supercell.com/en/games/clashofclans/blog/news/clash-of-titans-is-hot-off-the-press/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-neutral-700 dark:hover:text-neutral-200">Supercell November season schedule</a></p>
+        <p className="mt-4 border-t border-neutral-100 pt-3 text-[10px] text-neutral-400 dark:border-neutral-800">Source: <a href="https://supercell.com/en/games/clashofclans/blog/news/the-winter-hunt-has-begun/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-neutral-700 dark:hover:text-neutral-200">Supercell December season schedule</a></p>
       </section>
     </main>
   );
