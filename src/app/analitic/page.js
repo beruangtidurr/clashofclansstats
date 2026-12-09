@@ -106,7 +106,29 @@ export default function AnaliticPage() {
       }
       const attacks = battles.filter((battle) => battle.isAttack === true);
       const defenses = battles.filter((battle) => battle.isAttack === false);
-      setReport({ player, battles, points, standings, standingsError, seasonId, attacks, defenses });
+      const attackedTags = new Set(attacks
+        .filter((battle) => !battle.leagueSeasonId || battle.leagueSeasonId === seasonId)
+        .map((battle) => cleanTag(battle.opponentTag)).filter(Boolean));
+      const playerTag = cleanTag(player.tag || requestedTag);
+      const remaining = (standings || []).filter((member) => {
+        const memberTag = cleanTag(member.playerTag || member.tag || member.player?.tag);
+        return memberTag && memberTag !== playerTag && !attackedTags.has(memberTag);
+      });
+      const needsProfile = remaining.filter((member) => !(member.townHallLevel || member.townhallLevel || member.player?.townHallLevel));
+      const levels = await Promise.all(needsProfile.map(async (member) => {
+        const memberTag = member.playerTag || member.tag || member.player?.tag;
+        try {
+          const result = await getPlayerData(memberTag);
+          return result.data?.townHallLevel ? [cleanTag(memberTag), Number(result.data.townHallLevel)] : null;
+        } catch { return null; }
+      }));
+      const levelByTag = new Map(levels.filter(Boolean));
+      const townHallCounts = remaining.reduce((counts, member) => {
+        const level = Number(member.townHallLevel || member.townhallLevel || member.player?.townHallLevel || levelByTag.get(cleanTag(memberTag(member))));
+        if (level) counts[level] = (counts[level] || 0) + 1;
+        return counts;
+      }, {});
+      setReport({ player, battles, points, standings, standingsError, seasonId, attacks, defenses, townHallCounts, remainingOpponentCount: remaining.length });
     } catch (err) {
       setError(err.message || 'Could not load player analytics.');
     } finally {
@@ -131,6 +153,8 @@ export default function AnaliticPage() {
   const attackStarsAverage = average(report?.attacks || [], (battle) => battle.stars);
   const attackDestructionAverage = average(report?.attacks || [], (battle) => battle.destructionPercentage);
   const defenseDestructionAverage = average(report?.defenses || [], (battle) => battle.destructionPercentage);
+  const drawTownHallLevels = Object.entries(report?.townHallCounts || {}).sort(([a], [b]) => Number(b) - Number(a));
+  const knownTownHallOpponents = drawTownHallLevels.reduce((sum, [, count]) => sum + count, 0);
 
   function comparisonCard(label, value, detail, tone = 'slate') {
     const tones = {
@@ -155,6 +179,28 @@ export default function AnaliticPage() {
     {report && <div className="space-y-5">
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-5">
         <div><h2 className="text-lg font-bold text-neutral-900 dark:text-neutral-100">{report.player.name}</h2><p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{report.player.tag} · {report.seasonId ? `Season ${report.seasonId}` : 'Current Ranked season'}</p></div><div className="flex items-center gap-2"><LeagueBadge leagueTier={report.player.leagueTier || report.player.league} /><span className="rounded-lg bg-amber-400/15 px-3 py-2 text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">🏆 {number(currentTrophies)}</span></div>
+      </section>
+      <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900/50">
+        <div className="grid gap-5 border-b border-neutral-200 bg-neutral-50 p-5 dark:border-neutral-800 dark:bg-neutral-950/40 sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
+          <div>
+            <div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">⚔</span><p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">Ranked · next attack</p></div>
+            <h2 className="mt-3 text-2xl font-black tracking-tight text-neutral-900 dark:text-neutral-100 sm:text-3xl">Who could you draw?</h2>
+            <p className="mt-1 max-w-xl text-sm text-neutral-500 dark:text-neutral-400">A snapshot of group members you have not attacked yet this season.</p>
+          </div>
+          <div className="rounded-2xl border border-neutral-200 bg-white px-5 py-3 text-center dark:border-neutral-800 dark:bg-neutral-900 sm:min-w-32"><p className="text-3xl font-black tabular-nums text-neutral-900 dark:text-neutral-100">{number(report.remainingOpponentCount)}</p><p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-400">players left</p></div>
+        </div>
+        <div className="p-5 sm:p-6">
+          {knownTownHallOpponents ? <>
+            <div className="flex h-3 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800" aria-label="Remaining possible opponents by Town Hall">
+              {drawTownHallLevels.map(([level, count], index) => <div key={level} title={`TH${level}: ${count} players · ${Math.round(count / knownTownHallOpponents * 100)}%`} style={{ width: `${count / knownTownHallOpponents * 100}%` }} className={['bg-emerald-500 dark:bg-emerald-400', 'bg-sky-500 dark:bg-sky-400', 'bg-amber-500 dark:bg-amber-300', 'bg-violet-500 dark:bg-violet-400', 'bg-rose-500 dark:bg-rose-400'][index % 5]} />)}
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {drawTownHallLevels.map(([level, count], index) => <div key={level} className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-950/50"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${['bg-emerald-500 dark:bg-emerald-400', 'bg-sky-500 dark:bg-sky-400', 'bg-amber-500 dark:bg-amber-300', 'bg-violet-500 dark:bg-violet-400', 'bg-rose-500 dark:bg-rose-400'][index % 5]}`} /><span className="min-w-0 flex-1"><span className="block text-xs font-bold text-neutral-800 dark:text-neutral-200">Town Hall {level}</span><span className="text-[10px] text-neutral-500 dark:text-neutral-400">{count} possible {count === 1 ? 'opponent' : 'opponents'}</span></span><b className="text-sm tabular-nums text-neutral-900 dark:text-neutral-100">{Math.round(count / knownTownHallOpponents * 100)}%</b></div>)}
+            </div>
+            {knownTownHallOpponents < report.remainingOpponentCount && <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">Town Hall known for {knownTownHallOpponents} of {report.remainingOpponentCount} remaining players.</p>}
+          </> : <div className="rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-center dark:border-neutral-700"><p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">No Town Hall levels available</p><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">The current group standings do not provide member profiles.</p></div>}
+          <p className="mt-4 border-t border-neutral-200 pt-3 text-[11px] leading-relaxed text-neutral-400 dark:border-neutral-800 dark:text-neutral-500">These percentages show the Town Hall mix of un-attacked group members, assuming an even chance. Supercell does not expose the actual next-draw order.</p>
+        </div>
       </section>
       <section className="rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-5"><div className="mb-4 flex flex-wrap items-end justify-between gap-2"><div><h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Trophy performance</h2><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Cumulative trophy progress from recent Ranked attacks and defenses · {report.battles.length} battles in the API log</p></div><span className="text-xs text-neutral-400">Recent sample</span></div><TrendChart points={report.points} promotionLine={promotionLine} cutoffLine={cutoffLine} /></section>
       <section className="rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900/50 sm:p-5"><div className="mb-4"><h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Promotion & cutoff lines</h2><p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Estimated from the current Ranked group standings.</p></div>

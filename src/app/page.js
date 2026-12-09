@@ -189,11 +189,30 @@ function HomeContent() {
     }
     setLeaderboardLoading(true);
     const result = await getRankedPlayerLeaderboard(groupTag, seasonId, player.tag);
-    setLeaderboard(result.data || []);
+    const currentTag = String(player.tag || '').replace(/^#/, '').toUpperCase();
+    const attackedTags = new Set((battles || []).filter((battle) => battle.isAttack === true && (!battle.leagueSeasonId || battle.leagueSeasonId === seasonId))
+      .map((battle) => String(battle.opponentTag || '').replace(/^#/, '').toUpperCase()).filter(Boolean));
+    const candidates = (result.data || []).filter((member) => {
+      const memberTag = String(member.playerTag || member.tag || member.player?.tag || '').replace(/^#/, '').toUpperCase();
+      return memberTag && memberTag !== currentTag && !attackedTags.has(memberTag);
+    });
+    const profileTags = candidates.filter((member) => !(member.townHallLevel || member.townhallLevel || member.player?.townHallLevel))
+      .map((member) => member.playerTag || member.tag || member.player?.tag).filter(Boolean);
+    const enrichedLevels = await Promise.all(profileTags.map(async (memberTag) => {
+      const profile = await getPlayerData(memberTag);
+      return profile.data ? [String(memberTag).replace(/^#/, '').toUpperCase(), profile.data.townHallLevel] : null;
+    }));
+    const levelByTag = new Map(enrichedLevels.filter(Boolean));
+    const membersWithLevels = (result.data || []).map((member) => {
+      const memberTag = String(member.playerTag || member.tag || member.player?.tag || '').replace(/^#/, '').toUpperCase();
+      const townHallLevel = member.townHallLevel || member.townhallLevel || member.player?.townHallLevel || levelByTag.get(memberTag);
+      return { ...member, townHallLevel };
+    });
+    setLeaderboard(membersWithLevels);
     setLeaderboardGroup(result.group || null);
     setLeaderboardError(result.error || null);
     setLeaderboardLoading(false);
-  }, [player?.currentLeagueGroupTag, player?.currentLeagueSeasonId, player?.tag]);
+  }, [player?.currentLeagueGroupTag, player?.currentLeagueSeasonId, player?.tag, battles]);
 
   const handleHistoryTabChange = (tab) => {
     setActiveTab(tab);
